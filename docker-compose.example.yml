@@ -1,0 +1,46 @@
+# netventory-vulnscan – example deployment.
+# Create an agent in netventory (Admin → Agents), copy its token into .env:
+#   NV_URL=https://netventory.example.com
+#   NV_TOKEN=nva_...
+#   NV_SCAN_ALLOW=192.168.10.0/24,10.20.0.0/16   # the ONLY networks it may scan
+# then: docker compose -f docker-compose.example.yml up -d
+#
+# Pin the image by digest in production (see README: "Verify and pin").
+services:
+  netventory-vulnscan:
+    image: ghcr.io/horizon-labs-hlabs/netventory-vulnscan:latest
+    container_name: netventory-vulnscan
+    restart: unless-stopped
+    # A normal bridge network is enough: the scanner only opens outgoing TCP
+    # connections (to netventory and to the scan targets). No host network,
+    # no raw sockets, no published ports.
+    networks: [scan]
+    environment:
+      NV_URL: ${NV_URL:?set NV_URL}
+      NV_TOKEN: ${NV_TOKEN:?set NV_TOKEN}
+      # Local boundary the server cannot change: targets outside these
+      # networks are refused, also after DNS and on redirects.
+      NV_SCAN_ALLOW: ${NV_SCAN_ALLOW:?set NV_SCAN_ALLOW}
+      # NV_SCAN_MAX_RATE: "50"         # hard cap, requests per second (max 500)
+      # NV_SCAN_WINDOW: "22:00-06:00"  # scans only run inside this window (TZ below)
+      # TZ: Europe/Berlin
+      # NV_CA_FILE: /certs/ca.pem      # private CA for netventory (mount below)
+      # NV_NAME: scanner-office        # default: host name
+      # NV_LOG_LEVEL: info
+    # volumes:
+    #   - ./ca.pem:/certs/ca.pem:ro
+    read_only: true
+    tmpfs:
+      # $HOME of the engine (config/cache) and the health file.
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 256
+    ulimits:
+      nofile: { soft: 4096, hard: 4096 }
+
+networks:
+  scan:
+    driver: bridge

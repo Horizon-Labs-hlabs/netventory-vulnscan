@@ -1,0 +1,17 @@
+version: "2"
+linters:
+  enable: [gosec, bodyclose, errorlint, noctx, misspell, unconvert]
+  settings:
+    gosec:
+      excludes: [G104] # unchecked errors are covered by errcheck
+  exclusions:
+    rules:
+      # Tests use fixed credentials in URLs, deterministic randomness and
+      # re-execute the test binary.
+      - path: _test\.go
+        linters: [gosec]
+        text: "G101|G404|G115|G204|G702"
+      # Build-time tool reading a checksum-verified template release.
+      - path: tools/templatesel/
+        linters: [gosec]
+        text: "G703"

@@ -1,0 +1,43 @@
+# Scheduled checks: govulncheck daily, so a new advisory in Go, Nuclei or a
+# dependency raises an alarm within a day; a full no-cache rebuild with
+# Trivy weekly for the base images.
+name: scheduled
+on:
+  schedule:
+    - cron: "17 3 * * *"   # daily: govulncheck
+    - cron: "23 4 * * 1"   # weekly: rebuild + Trivy
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - run: |
+          go build -trimpath -o /tmp/nvs ./cmd/netventory-vulnscan
+          go run golang.org/x/vuln/cmd/govulncheck@latest -mode binary /tmp/nvs
+
+  rebuild:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 4 * * 1'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: { context: ., platforms: "linux/amd64,linux/arm64", push: false, no-cache: true, pull: true }
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: { context: ., load: true, tags: "netventory-vulnscan:weekly" }
+      - name: Trivy (fail on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: netventory-vulnscan:weekly
+          severity: HIGH,CRITICAL
+          exit-code: "1"

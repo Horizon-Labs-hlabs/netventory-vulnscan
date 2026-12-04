@@ -1,0 +1,44 @@
+# Weekly: propose the newest nuclei-templates release as a pull request.
+# Renovate cannot update the tarball checksum, so this job pins the new
+# version together with the SHA-256 of the release tarball. The PR runs the
+# normal CI (template selection, signature/protocol self-test); a maintainer
+# reviews and merges it, then tags a patch release.
+name: templates
+on:
+  schedule:
+    - cron: "41 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pin the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cur=$(sed -n 's/^ARG TEMPLATES_VERSION=//p' Dockerfile)
+          tag=$(gh api repos/projectdiscovery/nuclei-templates/releases/latest --jq .tag_name)
+          new=${tag#v}
+          [[ "$new" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "unexpected tag $tag"; exit 1; }
+          if [ "$new" = "$cur" ]; then echo "up to date ($cur)"; exit 0; fi
+          curl -fsSL --proto '=https' -o /tmp/t.tgz "https://github.com/projectdiscovery/nuclei-templates/archive/refs/tags/v${new}.tar.gz"
+          sum=$(sha256sum /tmp/t.tgz | cut -d' ' -f1)
+          sed -i -e "s/^ARG TEMPLATES_VERSION=.*/ARG TEMPLATES_VERSION=${new}/" -e "s/^ARG TEMPLATES_SHA256=.*/ARG TEMPLATES_SHA256=${sum}/" Dockerfile
+          branch="templates/v${new}"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then echo "branch exists"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "chore(templates): nuclei-templates v${new}"
+          git push origin "$branch"
+          gh pr create --head "$branch" --title "chore(templates): nuclei-templates v${new}" \
+            --body "Pins nuclei-templates v${new} (was v${cur}), tarball sha256 \`${sum}\`. Release notes: https://github.com/projectdiscovery/nuclei-templates/releases/tag/v${new}"
