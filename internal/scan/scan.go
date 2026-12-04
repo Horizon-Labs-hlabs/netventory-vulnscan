@@ -71,6 +71,7 @@ func New(opt Options) (*Scanner, error) {
 	if opt.MaxRate <= 0 {
 		return nil, errors.New("max rate must be positive")
 	}
+	bridgeLogs(opt.Log)
 	if !LockedDown() {
 		return nil, errors.New("scan.Lockdown must be called before creating a scanner")
 	}

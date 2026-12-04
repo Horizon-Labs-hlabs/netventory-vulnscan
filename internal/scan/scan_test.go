@@ -1,10 +1,14 @@
 package scan
 
 import (
+	"bytes"
+	"log/slog"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/projectdiscovery/gologger/levels"
 	"github.com/projectdiscovery/nuclei/v3/pkg/model"
 	"github.com/projectdiscovery/nuclei/v3/pkg/model/types/severity"
 	"github.com/projectdiscovery/nuclei/v3/pkg/model/types/stringslice"
@@ -111,5 +115,16 @@ func TestCheckTemplate(t *testing.T) {
 		if checkTemplate(b) == nil {
 			t.Errorf("%s accepted", b.ID)
 		}
+	}
+}
+
+func TestLogBridge(t *testing.T) {
+	var buf bytes.Buffer
+	b := logBridge{log: slog.New(slog.NewJSONHandler(&buf, nil))}
+	b.Write([]byte("[INF] Skipped 10.0.0.5:80 from target list\n"), levels.LevelInfo)
+	b.Write([]byte("plain warning"), levels.LevelWarning)
+	out := buf.String()
+	if !strings.Contains(out, `"msg":"Skipped 10.0.0.5:80 from target list"`) || !strings.Contains(out, `"level":"WARN","msg":"plain warning"`) {
+		t.Fatalf("bridge output %s", out)
 	}
 }
