@@ -8,7 +8,7 @@
   "postUpdateOptions": ["gomodTidy"],
   "packageRules": [
     { "matchManagers": ["gomod"], "groupName": "go dependencies", "matchUpdateTypes": ["minor", "patch"] },
-    { "matchManagers": ["gomod"], "matchPackageNames": ["github.com/projectdiscovery/nuclei/v3"], "groupName": "nuclei", "minimumReleaseAge": "3 days", "labels": ["nuclei"] },
+    { "matchManagers": ["gomod"], "matchPackageNames": ["github.com/projectdiscovery/**"], "groupName": "nuclei", "description": "Nuclei pins its ProjectDiscovery libraries (gologger, tlsx, fastdialer, …); update them only together with Nuclei", "minimumReleaseAge": "3 days", "labels": ["nuclei"] },
     { "matchManagers": ["github-actions"], "groupName": "github actions" }
   ]
 }

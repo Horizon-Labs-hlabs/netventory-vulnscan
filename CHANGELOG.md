@@ -7,10 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- `.dockerignore`: `.git`, docs and local build output stay out of the image build context.
 - Community files: changelog, contributing guide, code of conduct, NOTICE with third-party licences, issue and pull
   request templates.
 
 ### Changed
+- Renovate updates all ProjectDiscovery libraries together with Nuclei, which pins their versions.
 - README is English-only, like the main repository. It now states the real scan schedule (set in Netventory: at most
   once a day, weekly by default) and that template IDs are entered in lower case.
 
