@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Security issues** must not be reported here – use private reporting (see SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Scanner version
+      description: Shown on the agents page in Netventory and in the start log line (`starting netventory-vulnscan`), together with the templates version.
+      placeholder: v0.1.0
+    validations: { required: true }
+  - type: input
+    id: server
+    attributes:
+      label: Netventory version
+      placeholder: v0.7.0
+    validations: { required: true }
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Docker amd64, Docker arm64, Kubernetes, Other]
+    validations: { required: true }
+  - type: dropdown
+    id: collector
+    attributes:
+      label: Affected area
+      options: [Scan results (false positive / negative), Scan boundary or scan window, Registration / polling, Other]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations: { required: true }
+  - type: textarea
+    id: device
+    attributes:
+      label: Device or network details
+      description: Template ID, device vendor, model and firmware, and whether the target is inside NV_SCAN_ALLOW.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: Please remove tokens, internal host names and other secrets.
+      render: shell

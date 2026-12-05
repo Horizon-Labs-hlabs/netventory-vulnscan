@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/security/advisories/new
+    about: Please report security issues privately, not as a public issue.
+  - name: Horizon Labs
+    url: https://hlabs.biz
+    about: Questions about commercial support or other projects.
+  - name: Netventory server
+    url: https://github.com/Horizon-Labs-hlabs/netventory/issues
+    about: Problems with the web UI, data model or server side of agents belong to the main repository.

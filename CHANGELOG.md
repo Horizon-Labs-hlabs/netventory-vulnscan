@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to netventory-vulnscan are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). The scanner talks to Netventory ≥ 0.7.0.
+
+## [Unreleased]
+
+### Added
+- Community files: changelog, contributing guide, code of conduct, NOTICE with third-party licences, issue and pull
+  request templates.
+
+### Changed
+- README is English-only, like the main repository. It now states the real scan schedule (set in Netventory: at most
+  once a day, weekly by default) and that template IDs are entered in lower case.
+
+## [0.1.0] – 2026-12-05
+
+### Added
+- First release: vulnerability scanner agent for Netventory, based on Nuclei v3 as an embedded Go library. Registers
+  with the capability `vulnscan`, receives the known assets in scope (`scan_targets`) and reports findings per asset.
+- Only signed CVE templates for HTTP, TCP and TLS from a pinned, checksum-verified nuclei-templates release, baked into
+  the image; no template download, no code/JavaScript/headless/file/workflow templates, no out-of-band tests, no update
+  check or telemetry.
+- Local, mandatory scan boundary `NV_SCAN_ALLOW` (enforced on every connection, after DNS and on redirects), rate cap
+  `NV_SCAN_MAX_RATE` and optional scan window `NV_SCAN_WINDOW`.
+- In-process seccomp filter (no `execve`, `ptrace`, namespaces, `bpf`, `io_uring` and more); the scanner refuses to
+  start without it.
+- Nuclei's own log messages go into the structured log.
+- Commands `run`, `selftest`, `scan <ip>…`, `healthcheck`, `version`.
+- Hardened multi-arch image (`linux/amd64`, `linux/arm64`): distroless, non-root, read-only, no capabilities, SBOM,
+  provenance and cosign signature.
+
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/releases/tag/v0.1.0

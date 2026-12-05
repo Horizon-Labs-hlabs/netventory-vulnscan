@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest an improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Requests for more template protocols, template downloads or out-of-band tests loosen the scanner's lockdown and
+        are usually declined – please explain the use case and the risk carefully.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem would this solve?
+    validations: { required: true }
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

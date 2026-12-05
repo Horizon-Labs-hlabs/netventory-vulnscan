@@ -1,5 +1,5 @@
 # netventory-vulnscan – example deployment.
-# Create an agent in netventory (Admin → Agents), copy its token into .env:
+# Create an agent in Netventory (Data sources → Agents), copy its token into .env:
 #   NV_URL=https://netventory.example.com
 #   NV_TOKEN=nva_...
 #   NV_SCAN_ALLOW=192.168.10.0/24,10.20.0.0/16   # the ONLY networks it may scan

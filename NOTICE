@@ -1,0 +1,17 @@
+netventory-vulnscan – vulnerability scanner agent for Netventory
+Copyright (C) 2026 Horizon Labs (https://hlabs.biz)
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, version 3.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+General Public License (LICENSE) for more details.
+
+This product includes third-party software:
+
+- Nuclei (https://github.com/projectdiscovery/nuclei), Copyright (c) 2025 ProjectDiscovery, Inc., MIT License.
+- nuclei-templates (https://github.com/projectdiscovery/nuclei-templates), Copyright (c) 2025 ProjectDiscovery, Inc.,
+  MIT License. A pinned, checksum-verified release is embedded in the container image.
+
+The licences of all Go dependencies are listed in the SBOM attached to every release image.

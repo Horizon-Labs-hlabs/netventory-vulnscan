@@ -11,17 +11,11 @@ Like `netventory-agent` it only makes outgoing connections and is configured cen
 
 Multi-arch image (`linux/amd64`, `linux/arm64`): `ghcr.io/horizon-labs-hlabs/netventory-vulnscan`
 
-[Deutsch](#deutsch) · [English](#english) · [Security model](#security-model)
+## Quick start
 
----
-
-## Deutsch
-
-### Schnellstart
-
-1. In Netventory unter **Datenquellen → Agents** einen Agent anlegen und das Token (`nva_…`) kopieren.
-2. Scanner starten. **`NV_SCAN_ALLOW`** legt fest, welche Netze er überhaupt scannen darf. Diese Grenze
-   setzt nur der Betreiber; Netventory kann sie nicht ändern.
+1. In Netventory, create an agent under **Data sources → Agents** and copy its token (`nva_…`).
+2. Start the scanner. **`NV_SCAN_ALLOW`** sets which networks it may scan at all. Only the operator sets this
+   boundary; Netventory cannot change it.
 
 ```bash
 docker run -d --name netventory-vulnscan --restart unless-stopped \
@@ -34,73 +28,19 @@ docker run -d --name netventory-vulnscan --restart unless-stopped \
   ghcr.io/horizon-labs-hlabs/netventory-vulnscan:latest
 ```
 
-Alternativ mit Compose: [`docker-compose.example.yml`](docker-compose.example.yml).
+   Or with Compose: [`docker-compose.example.yml`](docker-compose.example.yml).
 
-3. In Netventory eine Datenquelle vom Typ **Schwachstellen-Scan (Agent)** anlegen, dem Scanner zuweisen und
-   den Scope wählen. Der Scanner prüft die Assets nach Zeitplan (mindestens alle 6 h, Standard 24 h) und
-   zusätzlich, sobald ein neues Asset oder eine neue IP im Scope auftaucht.
+3. In Netventory, add a data source of type **Vulnerability scan (agent)**, assign the scanner and choose the scope.
+   Netventory schedules a full scan of the assets in scope (at most once a day, weekly by default) and, unless you turn
+   it off, a partial scan as soon as a new asset or a new IP address appears in the scope.
 
-### Konfiguration (Umgebungsvariablen)
-
-| Variable | Bedeutung |
-|---|---|
-| `NV_URL` | Basis-URL von Netventory (Pflicht) |
-| `NV_TOKEN` | Agent-Token `nva_…` (Pflicht) |
-| `NV_SCAN_ALLOW` | Pflicht. CIDRs oder IPs, kommagetrennt, z. B. `192.168.10.0/24,10.20.0.0/16`. Ziele außerhalb werden abgelehnt, auch nach DNS-Auflösung und bei Redirects. Höchstens 256 Einträge, nicht größer als /8 (IPv4) bzw. /32 (IPv6). |
-| `NV_SCAN_MAX_RATE` | Obergrenze in Requests pro Sekunde (Standard 50, maximal 500). Netventory kann weniger, nie mehr anfordern. |
-| `NV_SCAN_WINDOW` | Optionales Zeitfenster, z. B. `22:00-06:00`. Scans laufen nur darin; Zeitzone über `TZ`. |
-| `NV_CA_FILE` | PEM-Datei einer eigenen CA, wenn Netventory ein privates Zertifikat nutzt |
-| `NV_INSECURE_TLS` | `true` schaltet die Zertifikatsprüfung ab (nicht empfohlen, wird als Warnung geloggt) |
-| `NV_LOG_LEVEL` | `debug`, `info` (Standard), `warn`, `error` |
-| `NV_NAME` | Anzeigename in Netventory (Standard: Hostname) |
-
-### Was gescannt wird
-
-- Nur Templates aus `http/cves` und `network/cves` des gepinnten
-  [nuclei-templates](https://github.com/projectdiscovery/nuclei-templates)-Release, die eine CVE-ID tragen
-  und von ProjectDiscovery signiert sind.
-- Ausgeschlossen: Templates mit `code`, `javascript`, `headless`, `file`, `dns`, `websocket`, `whois`,
-  Workflows, `flow`-Skripten, Fuzzing/DAST, Out-of-Band-Tests (Interactsh) und die Tags `intrusive`, `dos`,
-  `fuzz`, `bruteforce`, `oast`.
-- In Netventory wählbar: Mindest-Schweregrad (Standard `medium`), Template-Tags oder CVE-IDs aus dieser Menge
-  und die Rate (bis `NV_SCAN_MAX_RATE`).
-- Neue Templates kommen nur mit einem neuen, signierten Image (Patch-Release).
-
-Einen Testscan ohne Netventory zeigt `scan`:
-
-```bash
-docker run --rm --read-only --tmpfs /tmp:size=64m,noexec,nosuid,nodev --cap-drop ALL \
-  -e NV_SCAN_ALLOW=192.168.10.0/24 ghcr.io/horizon-labs-hlabs/netventory-vulnscan:latest \
-  scan 192.168.10.20
-```
-
-### Bekannte Grenze
-
-Leitet ein Gerät auf eine Adresse außerhalb von `NV_SCAN_ALLOW` um, blockiert der Scanner die Verbindung.
-Nuclei wertet das als Fehler des Hosts und bricht weitere Prüfungen dieses Hosts ab. Der Scan des Hosts
-bleibt dann unvollständig; das Log nennt den Grund (`denied address found for host`).
-
----
-
-## English
-
-### Quick start
-
-1. In Netventory, create an agent under **Data sources → Agents** and copy its token (`nva_…`).
-2. Start the scanner. **`NV_SCAN_ALLOW`** sets which networks it may scan at all. Only the operator sets
-   this boundary; Netventory cannot change it. Use the `docker run` command above, or
-   [`docker-compose.example.yml`](docker-compose.example.yml).
-3. In Netventory, add a data source of type **Vulnerability scan (agent)**, assign the scanner and choose
-   the scope. The scanner checks those assets on a schedule (at least every 6 h, default 24 h) and as soon
-   as a new asset or IP appears in the scope.
-
-### Configuration (environment)
+## Configuration (environment)
 
 | Variable | Meaning |
 |---|---|
 | `NV_URL` | Netventory base URL (required) |
 | `NV_TOKEN` | Agent token `nva_…` (required) |
-| `NV_SCAN_ALLOW` | Required. Comma-separated CIDRs or IPs. Targets outside are refused, also after DNS resolution and on redirects. At most 256 entries, no larger than /8 (IPv4) or /32 (IPv6). |
+| `NV_SCAN_ALLOW` | Required. Comma-separated CIDRs or IPs, e.g. `192.168.10.0/24,10.20.0.0/16`. Targets outside are refused, also after DNS resolution and on redirects. At most 256 entries, no larger than /8 (IPv4) or /32 (IPv6). |
 | `NV_SCAN_MAX_RATE` | Upper limit in requests per second (default 50, max 500). Netventory can ask for less, never more. |
 | `NV_SCAN_WINDOW` | Optional window, e.g. `22:00-06:00`. Scans only run inside it; time zone via `TZ`. |
 | `NV_CA_FILE` | PEM file of a private CA for Netventory |
@@ -108,11 +48,33 @@ bleibt dann unvollständig; das Log nennt den Grund (`denied address found for h
 | `NV_LOG_LEVEL` | `debug`, `info` (default), `warn`, `error` |
 | `NV_NAME` | Display name in Netventory (default: host name) |
 
-Templates: only signed templates with a CVE id from `http/cves` and `network/cves` of the pinned
-nuclei-templates release, without code/JavaScript/headless/file/DNS/WebSocket/WHOIS protocols, workflows,
-flow scripts, fuzzing or out-of-band tests, and without the tags `intrusive`, `dos`, `fuzz`, `bruteforce`,
-`oast`. Known limit: a redirect to an address outside `NV_SCAN_ALLOW` is blocked, and Nuclei then stops
-testing that host, so its scan stays partial.
+## What is scanned
+
+- Only templates from `http/cves` and `network/cves` of the pinned
+  [nuclei-templates](https://github.com/projectdiscovery/nuclei-templates) release that carry a CVE ID and are signed
+  by ProjectDiscovery.
+- Excluded: templates using `code`, `javascript`, `headless`, `file`, `dns`, `websocket` or `whois`, workflows, `flow`
+  scripts, fuzzing/DAST, out-of-band tests (Interactsh) and the tags `intrusive`, `dos`, `fuzz`, `bruteforce`, `oast`.
+- Selectable in Netventory: minimum severity (default `medium`), template tags or template IDs from this set and the
+  rate (up to `NV_SCAN_MAX_RATE`). Netventory accepts tags and IDs in lower case only, e.g. `cve-2024-3400` or `apache`.
+- New templates only arrive with a new, signed image (patch release).
+
+The scan is not passive: templates send real requests that probe for the vulnerability. Agree on the networks, the time
+window and the rate with whoever runs the devices and the IDS before the first scan.
+
+A test scan without Netventory:
+
+```bash
+docker run --rm --read-only --tmpfs /tmp:size=64m,noexec,nosuid,nodev --cap-drop ALL \
+  -e NV_SCAN_ALLOW=192.168.10.0/24 ghcr.io/horizon-labs-hlabs/netventory-vulnscan:latest \
+  scan 192.168.10.20
+```
+
+## Known limit
+
+If a device redirects to an address outside `NV_SCAN_ALLOW`, the scanner blocks the connection. Nuclei counts that as
+a host error and stops further checks of that host, so its scan stays partial; the log names the reason
+(`denied address found for host`).
 
 ---
 
@@ -163,4 +125,4 @@ close and reopen the pull request (or push to it) before merging, then tag a pat
 
 ## License
 
-[AGPL-3.0](LICENSE). Nuclei and nuclei-templates are MIT-licensed by ProjectDiscovery.
+[AGPL-3.0](LICENSE). Nuclei and nuclei-templates are MIT-licensed by ProjectDiscovery, see [NOTICE](NOTICE). Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md); security issues please report privately, see [SECURITY.md](SECURITY.md).
