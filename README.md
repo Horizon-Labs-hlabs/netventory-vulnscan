@@ -70,6 +70,15 @@ docker run --rm --read-only --tmpfs /tmp:size=64m,noexec,nosuid,nodev --cap-drop
   scan 192.168.10.20
 ```
 
+## Implausible results
+
+A real device matches a handful of CVE templates. If more than 50 different templates match one address:port in a run,
+the service almost certainly answers every probe alike (catch-all pages, captive portals, honeypots, debug servers) and
+the matches are false positives. The scanner then discards the findings of that address:port and reports one marker
+finding instead (`NUCLEI-implausible-results`, severity *unknown*), so the asset shows in Netventory that its scan
+could not be trusted. The log names the target (`implausible result … target=…`), and every `scan done` line lists the
+targets with the most findings (`top_targets`). `scan` prints them too.
+
 ## Known limit
 
 If a device redirects to an address outside `NV_SCAN_ALLOW`, the scanner blocks the connection. Nuclei counts that as

@@ -191,6 +191,9 @@ func scanOnce(args []string) int {
 		for _, r := range res.Refused {
 			fmt.Fprintln(os.Stderr, "refused (outside NV_SCAN_ALLOW):", r)
 		}
+		for _, m := range res.Implausible {
+			fmt.Fprintf(os.Stderr, "implausible: %d templates matched %s, its findings were discarded\n", m.Templates, m.Target)
+		}
 		fmt.Fprintf(os.Stderr, "%d templates, %d findings\n", res.Templates, len(res.Vulns))
 	}
 	if err != nil {

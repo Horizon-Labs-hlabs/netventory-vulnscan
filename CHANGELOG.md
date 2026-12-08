@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- Implausible results: when more than 50 different templates match one address:port in a run, its findings are
+  discarded as false positives (a service that answers every probe alike) and replaced by one marker finding
+  `NUCLEI-implausible-results` (severity *unknown*) naming the target and the number of matches. Before, such a
+  target could report thousands of findings in one run and none in the next.
+
+### Added
+- The `scan done` log line lists the targets with the most findings (`top_targets`); discarded targets are logged as a
+  warning and printed by `scan`.
+
 ## [0.1.1] – 2026-12-08
 
 ### Added
