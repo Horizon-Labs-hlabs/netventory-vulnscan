@@ -104,7 +104,9 @@ func wait(t *testing.T, cond func() bool) {
 
 func newRunner(api *fakeAPI, eng *fakeEngine, opt Options) *Runner {
 	opt.MinPollInterval = 20 * time.Millisecond
-	opt.MaxStartDelay = time.Hour // keep the scheduled scan out of the way
+	if opt.MaxStartDelay == 0 {
+		opt.MaxStartDelay = time.Hour // keep the scheduled scan out of the way
+	}
 	return New(api, eng, slog.New(slog.NewTextHandler(io.Discard, nil)),
 		protocol.RegisterRequest{Version: "test", Capabilities: []string{protocol.CapabilityVulnscan}}, opt)
 }
@@ -188,4 +190,86 @@ func TestIgnoresOtherKinds(t *testing.T) {
 	if api.results["j1"].OK {
 		t.Fatal("job for an unsupported kind must fail")
 	}
+}
+
+func (e *fakeEngine) runCount() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.runs)
+}
+
+// directRunner applies configurations without the poll loop, so a test
+// controls exactly when a change arrives.
+func directRunner(t *testing.T, api *fakeAPI, eng *fakeEngine) (*Runner, context.Context) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	r := newRunner(api, eng, Options{MaxStartDelay: 20 * time.Millisecond, MinScanEvery: time.Millisecond})
+	r.runCtx = ctx
+	t.Cleanup(func() { cancel(); r.wg.Wait() })
+	return r, ctx
+}
+
+func cfg(ver string, src protocol.Source) *protocol.ConfigResponse {
+	return &protocol.ConfigResponse{ConfigVersion: ver, Sources: []protocol.Source{src}}
+}
+
+// Netventory changes the targets whenever an inventory adds an address in
+// scope. That must not start a full scan: the schedule is kept and the next
+// scan uses the new targets.
+func TestTargetChangeKeepsSchedule(t *testing.T) {
+	api, eng := &fakeAPI{}, &fakeEngine{}
+	r, ctx := directRunner(t, api, eng)
+	r.apply(ctx, cfg("v1", testSource()))
+	wait(t, func() bool { return eng.runCount() == 1 }) // first full scan after the start delay
+
+	for i, ver := range []string{"v2", "v3", "v4"} {
+		src := testSource()
+		src.ScanTargets = append(src.ScanTargets, protocol.ScanTarget{AssetID: "new" + ver, IPs: []string{"10.0.0.9"}})
+		src.Options["severity"] = []string{"medium", "high", "critical"}[i]
+		r.apply(ctx, cfg(ver, src))
+	}
+	time.Sleep(200 * time.Millisecond) // ten times the start delay
+	if n := eng.runCount(); n != 1 {
+		t.Fatalf("configuration changes started %d extra full scans", n-1)
+	}
+
+	r.startJob(ctx, protocol.Job{ID: "j1", ConnectorID: "s1", Type: protocol.JobRun, Params: &protocol.JobParams{AssetIDs: []string{"newv4"}}})
+	wait(t, func() bool { return eng.runCount() == 2 })
+	eng.mu.Lock()
+	defer eng.mu.Unlock()
+	if !slices.Equal(eng.runs[1], []string{"newv4"}) {
+		t.Fatalf("partial scan after the change got %v, want the new target", eng.runs[1])
+	}
+}
+
+// A shorter interval applies from the last full scan, not from the change.
+func TestIntervalChangeReschedules(t *testing.T) {
+	api, eng := &fakeAPI{}, &fakeEngine{}
+	r, ctx := directRunner(t, api, eng)
+	src := testSource()
+	src.InventoryInterval = 7 * 86400
+	r.apply(ctx, cfg("v1", src))
+	wait(t, func() bool { return eng.runCount() == 1 })
+	src.InventoryInterval = 1
+	r.apply(ctx, cfg("v2", src))
+	wait(t, func() bool { return eng.runCount() == 2 }) // about 1 s after the first scan
+}
+
+// Disabling a source stops its schedule; enabling it again starts one.
+func TestDisableStopsSchedule(t *testing.T) {
+	api, eng := &fakeAPI{}, &fakeEngine{}
+	r, ctx := directRunner(t, api, eng)
+	src := testSource()
+	src.InventoryInterval = 1
+	r.apply(ctx, cfg("v1", src))
+	wait(t, func() bool { return eng.runCount() == 1 })
+	src.Enabled = false
+	r.apply(ctx, cfg("v2", src))
+	time.Sleep(1500 * time.Millisecond)
+	if n := eng.runCount(); n != 1 {
+		t.Fatalf("disabled source scanned %d more times", n-1)
+	}
+	src.Enabled = true
+	r.apply(ctx, cfg("v3", src))
+	wait(t, func() bool { return eng.runCount() == 2 })
 }

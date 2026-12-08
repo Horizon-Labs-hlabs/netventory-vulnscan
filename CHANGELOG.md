@@ -16,6 +16,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - README is English-only, like the main repository. It now states the real scan schedule (set in Netventory: at most
   once a day, weekly by default) and that template IDs are entered in lower case.
 
+### Fixed
+- Full scans ran after every change of the source in Netventory instead of on its interval. Netventory changes the
+  targets whenever an inventory adds or removes an address in scope, so in busy networks a weekly scan ran about once
+  an hour. A running source is now updated in place: it keeps its schedule, the next scan uses the new targets and
+  options, and a new interval counts from the last full scan. Queued partial scans are no longer dropped by a change.
+
 ## [0.1.0] – 2026-12-05
 
 ### Added

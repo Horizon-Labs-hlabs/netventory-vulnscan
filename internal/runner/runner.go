@@ -99,11 +99,36 @@ type Runner struct {
 }
 
 type source struct {
-	src    protocol.Source
-	so     scan.SourceOptions
-	hash   [32]byte
-	cancel context.CancelFunc
-	queue  chan []string // asset ids for partial scans; nil entry = full scan
+	mu   sync.Mutex
+	src  protocol.Source
+	so   scan.SourceOptions
+	hash [32]byte
+
+	cancel  context.CancelFunc
+	queue   chan []string // asset ids for partial scans; nil entry = full scan
+	changed chan struct{} // signals a new interval to the scheduler
+}
+
+// current returns the source's latest configuration.
+func (s *source) current() (protocol.Source, scan.SourceOptions) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.src, s.so
+}
+
+// update replaces the configuration of a running source and tells the
+// scheduler if the interval changed. The schedule itself is kept.
+func (s *source) update(src protocol.Source, so scan.SourceOptions, h [32]byte) {
+	s.mu.Lock()
+	intervalChanged := s.src.InventoryInterval != src.InventoryInterval
+	s.src, s.so, s.hash = src, so, h
+	s.mu.Unlock()
+	if intervalChanged {
+		select {
+		case s.changed <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func New(api API, engine Engine, log *slog.Logger, reg protocol.RegisterRequest, opt Options) *Runner {
@@ -248,8 +273,13 @@ func sourceHash(s protocol.Source) [32]byte {
 	return sha256.Sum256(b)
 }
 
-// apply diffs the configuration against the running sources. A source whose
-// targets changed keeps its schedule position but uses the new targets.
+// apply diffs the configuration against the running sources. A running
+// source whose targets, options or interval changed is updated in place: it
+// keeps its schedule position and uses the new configuration from the next
+// scan on. Netventory changes the targets whenever an inventory adds or
+// removes an address in scope, so restarting the schedule here would turn a
+// weekly scan into one per inventory change. Only enabling or disabling a
+// source restarts it.
 func (r *Runner) apply(ctx context.Context, cfg *protocol.ConfigResponse) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -263,14 +293,28 @@ func (r *Runner) apply(ctx context.Context, cfg *protocol.ConfigResponse) {
 		}
 		seen[src.ID] = true
 		h := sourceHash(src)
-		if cur, ok := r.sources[src.ID]; ok {
-			if cur.hash == h {
+		log := r.log.With("source", src.Name, "source_id", src.ID)
+		cur, running := r.sources[src.ID]
+		if running {
+			cur.mu.Lock()
+			same, wasEnabled := cur.hash == h, cur.src.Enabled
+			cur.mu.Unlock()
+			if same {
 				continue
+			}
+			if wasEnabled == src.Enabled {
+				so, err := scan.ParseSourceOptions(src.Options, r.opt.MaxRate)
+				if err == nil {
+					old, _ := cur.current()
+					cur.update(src, so, h)
+					log.Info("source updated; schedule kept", "interval", src.InventoryInterval,
+						"targets", len(src.ScanTargets), "targets_before", len(old.ScanTargets))
+					continue
+				}
 			}
 			cur.cancel()
 			delete(r.sources, src.ID)
 		}
-		log := r.log.With("source", src.Name, "source_id", src.ID)
 		so, err := scan.ParseSourceOptions(src.Options, r.opt.MaxRate)
 		if err != nil {
 			log.Error("invalid source configuration", "err", err)
@@ -279,7 +323,7 @@ func (r *Runner) apply(ctx context.Context, cfg *protocol.ConfigResponse) {
 			continue
 		}
 		sctx, cancel := context.WithCancel(ctx)
-		s := &source{src: src, so: so, hash: h, cancel: cancel, queue: make(chan []string, 64)}
+		s := &source{src: src, so: so, hash: h, cancel: cancel, queue: make(chan []string, 64), changed: make(chan struct{}, 1)}
 		r.sources[src.ID] = s
 		if src.Enabled {
 			log.Info("source scheduled", "interval", src.InventoryInterval, "targets", len(src.ScanTargets))
@@ -313,24 +357,44 @@ func (r *Runner) goUpload(id string, up protocol.ResultUpload) {
 // schedule runs full scans on the source's interval and partial scans from
 // the queue (jobs).
 func (r *Runner) schedule(ctx context.Context, s *source, log *slog.Logger) {
-	every := time.Duration(s.src.InventoryInterval) * time.Second
-	if every <= 0 {
-		every = defaultScan
-	}
-	every = max(every, r.opt.MinScanEvery)
+	every := r.scanEvery(s)
 	t := time.NewTimer(client.Jitter(r.opt.MaxStartDelay/2, 1))
 	defer t.Stop()
+	var lastFull time.Time // start of the last full scan
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			lastFull = time.Now()
 			r.scan(ctx, s, nil, log)
 			t.Reset(client.Jitter(every, 0.05))
+		case <-s.changed:
+			every = r.scanEvery(s)
+			if lastFull.IsZero() {
+				continue // the first scan is still pending; keep its start time
+			}
+			if !t.Stop() {
+				select {
+				case <-t.C:
+				default:
+				}
+			}
+			t.Reset(max(time.Until(lastFull.Add(every)), 0))
 		case ids := <-s.queue:
 			r.scan(ctx, s, ids, log)
 		}
 	}
+}
+
+// scanEvery is the full-scan interval of a source, at least MinScanEvery.
+func (r *Runner) scanEvery(s *source) time.Duration {
+	src, _ := s.current()
+	every := time.Duration(src.InventoryInterval) * time.Second
+	if every <= 0 {
+		every = defaultScan
+	}
+	return max(every, r.opt.MinScanEvery)
 }
 
 // waitWindow blocks until the local scan window is open.
@@ -348,7 +412,8 @@ func (r *Runner) scan(ctx context.Context, s *source, ids []string, log *slog.Lo
 	if !r.waitWindow(ctx, log) {
 		return
 	}
-	targets := s.src.ScanTargets
+	src, so := s.current()
+	targets := src.ScanTargets
 	if ids != nil {
 		targets = slices.DeleteFunc(slices.Clone(targets), func(t protocol.ScanTarget) bool { return !slices.Contains(ids, t.AssetID) })
 		if len(targets) == 0 {
@@ -364,7 +429,7 @@ func (r *Runner) scan(ctx context.Context, s *source, ids []string, log *slog.Lo
 	defer func() { <-r.scanSlot }()
 	started := time.Now().UTC()
 	cctx, cancel := context.WithTimeout(ctx, r.opt.ScanTimeout)
-	res, err := safeRun(func() (*scan.Result, error) { return r.engine.Run(cctx, s.so, targets) })
+	res, err := safeRun(func() (*scan.Result, error) { return r.engine.Run(cctx, so, targets) })
 	cancel()
 	if ctx.Err() != nil {
 		return
@@ -387,7 +452,7 @@ func (r *Runner) scan(ctx context.Context, s *source, ids []string, log *slog.Lo
 		log.Info("scan done", "assets", len(res.Scanned), "findings", len(res.Vulns), "templates", res.Templates,
 			"took", time.Since(started).Round(time.Second).String())
 	}
-	if uerr := r.api.PostResults(r.runCtx, s.src.ID, up); uerr != nil {
+	if uerr := r.api.PostResults(r.runCtx, src.ID, up); uerr != nil {
 		if client.IsSourceDisabled(uerr) {
 			log.Info("source is disabled in netventory; result discarded")
 			return
@@ -469,8 +534,9 @@ func (r *Runner) runJob(ctx context.Context, j protocol.Job) protocol.JobResult 
 	case protocol.JobTest:
 		cctx, cancel := context.WithTimeout(ctx, r.opt.TestTimeout)
 		defer cancel()
-		n, err := safeRun(func() (int, error) { return r.engine.Test(cctx, s.so) })
-		tr := &protocol.TestResult{Version: r.reg.Version, Message: fmt.Sprintf("%d templates loaded and verified; %d targets in scope", n, len(s.src.ScanTargets))}
+		src, so := s.current()
+		n, err := safeRun(func() (int, error) { return r.engine.Test(cctx, so) })
+		tr := &protocol.TestResult{Version: r.reg.Version, Message: fmt.Sprintf("%d templates loaded and verified; %d targets in scope", n, len(src.ScanTargets))}
 		if w := r.opt.Window; w != nil && !w.Open(r.opt.Now()) {
 			tr.Warnings = append(tr.Warnings, "outside the scan window "+w.String()+"; scans wait until it opens")
 		}
