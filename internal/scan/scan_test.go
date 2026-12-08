@@ -2,6 +2,7 @@ package scan
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"slices"
@@ -126,5 +127,46 @@ func TestLogBridge(t *testing.T) {
 	out := buf.String()
 	if !strings.Contains(out, `"msg":"Skipped 10.0.0.5:80 from target list"`) || !strings.Contains(out, `"level":"WARN","msg":"plain warning"`) {
 		t.Fatalf("bridge output %s", out)
+	}
+}
+
+func TestFilterImplausible(t *testing.T) {
+	var vs []protocol.Vuln
+	// 60 templates on one port of asset a, 3 on another port of a, 2 on asset b.
+	for i := 0; i < 60; i++ {
+		vs = append(vs, protocol.Vuln{ExternalID: "a", Target: "10.0.0.1:80", CVE: fmt.Sprintf("CVE-2024-%04d", i), TemplateID: fmt.Sprintf("t%d", i), Severity: "high"})
+	}
+	// The same template reporting several CVEs counts once.
+	for i := 0; i < 3; i++ {
+		vs = append(vs, protocol.Vuln{ExternalID: "a", Target: "10.0.0.1:443", CVE: fmt.Sprintf("CVE-2023-%04d", i), TemplateID: "multi", Severity: "critical"})
+	}
+	vs = append(vs, protocol.Vuln{ExternalID: "b", Target: "10.0.0.2:22", CVE: "CVE-2024-6387", TemplateID: "regresshion", Severity: "high"},
+		protocol.Vuln{ExternalID: "b", Target: "10.0.0.2:80", CVE: "CVE-2021-41773", TemplateID: "apache", Severity: "medium"})
+
+	out, flagged := filterImplausible(vs, 50)
+	if len(flagged) != 1 || flagged[0] != (TargetMatches{Asset: "a", Target: "10.0.0.1:80", Templates: 60}) {
+		t.Fatalf("flagged %+v", flagged)
+	}
+	if len(out) != 3+2+1 {
+		t.Fatalf("got %d findings", len(out))
+	}
+	var marker *protocol.Vuln
+	for i, v := range out {
+		if v.Target == "10.0.0.1:80" {
+			if v.CVE != ImplausibleID || marker != nil {
+				t.Fatalf("finding of the implausible target kept: %+v", v)
+			}
+			marker = &out[i]
+		}
+	}
+	if marker == nil || marker.ExternalID != "a" || marker.Severity != "unknown" || !strings.Contains(marker.Title, "60 different templates") {
+		t.Fatalf("marker %+v", marker)
+	}
+	// At the limit nothing is dropped.
+	if out, flagged := filterImplausible(vs[:50], 50); len(out) != 50 || flagged != nil {
+		t.Fatal(len(out), flagged)
+	}
+	if got := TopTargets(vs, 2); len(got) != 2 || got[0] != "10.0.0.1:80=60" || got[1] != "10.0.0.1:443=3" {
+		t.Fatal(got)
 	}
 }

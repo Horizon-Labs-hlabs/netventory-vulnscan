@@ -450,7 +450,11 @@ func (r *Runner) scan(ctx context.Context, s *source, ids []string, log *slog.Lo
 		up.Error = fmt.Sprintf("all %d addresses lie outside NV_SCAN_ALLOW of this scanner", len(res.Refused))
 	default:
 		log.Info("scan done", "assets", len(res.Scanned), "findings", len(res.Vulns), "templates", res.Templates,
-			"took", time.Since(started).Round(time.Second).String())
+			"took", time.Since(started).Round(time.Second).String(), "top_targets", scan.TopTargets(res.Vulns, 5))
+	}
+	for _, m := range res.Implausible {
+		log.Warn("implausible result: too many templates matched one target; its findings were discarded",
+			"target", m.Target, "asset_id", m.Asset, "templates", m.Templates, "limit", scan.MaxTemplatesPerTarget)
 	}
 	if uerr := r.api.PostResults(r.runCtx, src.ID, up); uerr != nil {
 		if client.IsSourceDisabled(uerr) {

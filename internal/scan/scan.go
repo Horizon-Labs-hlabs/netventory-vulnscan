@@ -285,6 +285,99 @@ type Result struct {
 	Vulns     []protocol.Vuln
 	Templates int
 	Refused   []string // addresses outside NV_SCAN_ALLOW
+	// Implausible lists the targets whose findings were discarded because
+	// too many different templates matched them (see MaxTemplatesPerTarget).
+	Implausible []TargetMatches
+}
+
+// TargetMatches is the number of different templates that matched one
+// address:port of an asset.
+type TargetMatches struct {
+	Asset     string
+	Target    string
+	Templates int
+}
+
+// MaxTemplatesPerTarget is the number of different templates that may match
+// one address:port in a run. A real device matches a handful of CVE
+// templates; hundreds mean the service answers every request alike (catch-all
+// pages, captive portals, echo or debug servers) and the template matchers
+// fire on their own probes. Such results are discarded and replaced by one
+// marker finding, so the asset shows that its scan was not trustworthy.
+const MaxTemplatesPerTarget = 50
+
+// ImplausibleID is the identifier of the marker finding.
+const ImplausibleID = "NUCLEI-implausible-results"
+
+// filterImplausible drops the findings of targets matched by more than
+// limit different templates and adds one marker finding for each of them.
+func filterImplausible(vulns []protocol.Vuln, limit int) ([]protocol.Vuln, []TargetMatches) {
+	type key struct{ asset, target string }
+	templates := map[key]map[string]bool{}
+	for _, v := range vulns {
+		k := key{v.ExternalID, v.Target}
+		if templates[k] == nil {
+			templates[k] = map[string]bool{}
+		}
+		id := v.TemplateID
+		if id == "" {
+			id = v.CVE
+		}
+		templates[k][id] = true
+	}
+	var flagged []TargetMatches
+	bad := map[key]bool{}
+	for k, t := range templates {
+		if len(t) > limit {
+			bad[k] = true
+			flagged = append(flagged, TargetMatches{Asset: k.asset, Target: k.target, Templates: len(t)})
+		}
+	}
+	if len(flagged) == 0 {
+		return vulns, nil
+	}
+	slices.SortFunc(flagged, func(a, b TargetMatches) int { return b.Templates - a.Templates })
+	out := make([]protocol.Vuln, 0, len(vulns))
+	for _, v := range vulns {
+		if !bad[key{v.ExternalID, v.Target}] {
+			out = append(out, v)
+		}
+	}
+	for _, f := range flagged {
+		out = append(out, protocol.Vuln{
+			ExternalID: f.Asset,
+			CVE:        ImplausibleID,
+			Severity:   "unknown",
+			Target:     f.Target,
+			TemplateID: "netventory-implausible-results",
+			Title: fmt.Sprintf("Implausible scan result: %d different templates matched %s, so its findings were discarded. "+
+				"The service probably answers every request alike (catch-all page, captive portal, echo or debug server).", f.Templates, f.Target),
+		})
+	}
+	return out, flagged
+}
+
+// TopTargets returns the n targets with the most findings as "addr:port=count".
+func TopTargets(vulns []protocol.Vuln, n int) []string {
+	count := map[string]int{}
+	for _, v := range vulns {
+		count[v.Target]++
+	}
+	keys := make([]string, 0, len(count))
+	for k := range count {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(a, b string) int {
+		if count[a] != count[b] {
+			return count[b] - count[a]
+		}
+		return strings.Compare(a, b)
+	})
+	out := make([]string, 0, min(n, len(keys)))
+	for _, k := range keys[:min(n, len(keys))] {
+		out = append(out, fmt.Sprintf("%s=%d", k, count[k]))
+	}
+	return out
 }
 
 // Run scans the targets. Addresses outside the boundary are never handed to
@@ -329,6 +422,7 @@ func (s *Scanner) Run(ctx context.Context, so SourceOptions, targets []protocol.
 	if ctx.Err() != nil {
 		return res, ctx.Err()
 	}
+	res.Vulns, res.Implausible = filterImplausible(res.Vulns, MaxTemplatesPerTarget)
 	// Only report assets as scanned when the run completed.
 	for _, t := range targets {
 		if _, ok := scannedAssets(owner)[t.AssetID]; ok && !slices.Contains(res.Scanned, t.AssetID) {
