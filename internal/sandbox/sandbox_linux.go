@@ -96,10 +96,16 @@ func Install() error {
 	}
 	fprog := unix.SockFprog{Len: uint16(len(prog)), Filter: &prog[0]} //nolint:gosec // length checked above
 
-	_, _, errno := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER, unix.SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(&fprog))) //nolint:gosec // seccomp(2) takes a pointer to the filter program
+	r1, _, errno := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER, unix.SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(&fprog))) //nolint:gosec // seccomp(2) takes a pointer to the filter program
 	runtime.KeepAlive(prog)
 	if errno != 0 {
 		return fmt.Errorf("seccomp: %w", errno)
+	}
+	// With TSYNC, a thread that cannot be synchronised makes the call return
+	// that thread's ID instead of 0, without setting errno: the filter is
+	// then NOT active on every thread.
+	if r1 != 0 {
+		return fmt.Errorf("seccomp: thread %d could not be synchronised", r1)
 	}
 	return nil
 }
