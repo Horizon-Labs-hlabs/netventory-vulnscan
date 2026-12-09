@@ -23,6 +23,8 @@ See [README → Security model](README.md#security-model) for the threat model. 
 - Pull only: outgoing HTTPS to Netventory and outgoing TCP to the scan targets; no listening port.
 - Local, mandatory scan boundary `NV_SCAN_ALLOW`, enforced on every connection (after DNS and on
   redirects). Netventory cannot widen it. `NV_SCAN_MAX_RATE` and `NV_SCAN_WINDOW` are local as well.
+- Name resolution during scans goes only to the resolvers in the container's `/etc/resolv.conf`. Nuclei's
+  default public resolvers (1.1.1.1, 1.0.0.1, 8.8.8.8, 8.8.4.4) are never used; the self-test checks it.
 - Templates are fixed at build time (pinned release, SHA-256 verified, signed CVE templates only,
   HTTP/TCP/TLS only); no template download, no code/JavaScript/headless/file/workflow templates, no
   Interactsh, no update check or telemetry. The loaded template count is baked into the binary and checked

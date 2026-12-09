@@ -161,7 +161,9 @@ func (s *Scanner) engineOptions(so SourceOptions, deny []string) []nuclei.Nuclei
 			TemplateConcurrency: 10, HostConcurrency: 4, HeadlessHostConcurrency: 1, HeadlessTemplateConcurrency: 1,
 			JavascriptTemplateConcurrency: 1, TemplatePayloadConcurrency: 5, ProbeConcurrency: 10,
 		}),
-		nuclei.WithNetworkConfig(nuclei.NetworkConfig{Timeout: 8, Retries: 1, MaxHostError: 30}),
+		// Names are resolved by the container's own resolver only, never by
+		// Nuclei's public defaults (1.1.1.1, 8.8.8.8); the self-test checks it.
+		nuclei.WithNetworkConfig(nuclei.NetworkConfig{Timeout: 8, Retries: 1, MaxHostError: 30, InternalResolversList: localResolvers()}),
 		nuclei.WithVerbosity(nuclei.VerbosityOptions{Silent: true}),
 		// Settings without an SDK option are set on the options struct
 		// directly; init() reads them when it creates the dialers.
@@ -225,6 +227,8 @@ func Verify(e *nuclei.NucleiEngine, allow *guard.Allow) error {
 		return errors.New("workflows or remote templates are configured")
 	case !slices.Equal(o.ExcludeTargets, allow.DenyList()):
 		return errors.New("scan boundary is not applied to the dialer")
+	case !resolversSafe(o.InternalResolversList):
+		return errors.New("the engine would resolve names through public resolvers")
 	}
 	if len(e.GetWorkflows()) > 0 {
 		return errors.New("workflows were loaded")

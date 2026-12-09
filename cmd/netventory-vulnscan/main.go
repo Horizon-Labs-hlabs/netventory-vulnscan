@@ -58,6 +58,11 @@ func main() {
 			fmt.Fprintln(os.Stderr, "cannot install the seccomp sandbox; refusing to start:", err)
 			os.Exit(3)
 		}
+		// Prove it, for every command that touches targets (scan included).
+		if !sandbox.Active() {
+			fmt.Fprintln(os.Stderr, "the seccomp sandbox is not active; refusing to start")
+			os.Exit(3)
+		}
 	}
 	switch cmd {
 	case "run":

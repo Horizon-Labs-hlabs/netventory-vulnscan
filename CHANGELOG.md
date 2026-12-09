@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+- Host names met during a scan (for example in a redirect from a target) were resolved through Nuclei's default
+  public resolvers 1.1.1.1, 1.0.0.1, 8.8.8.8 and 8.8.4.4, past `NV_SCAN_ALLOW` and outside the local network. A
+  hostile device could so make the scanner send internal or chosen names to Cloudflare and Google. The scanner now
+  resolves only through the resolvers in the container's `/etc/resolv.conf` (none configured: no resolution), and
+  the self-test refuses to scan if the engine would use a public resolver. Verified by packet capture against a
+  target that redirects to an external name: 0.1.2 sent 72 DNS packets to public resolvers, now none.
+- The seccomp sandbox counted a partly failed installation as success: with `TSYNC`, a thread that cannot be
+  synchronised is reported through the return value, not `errno`. That case now stops the scanner. Every command
+  that scans (`run`, `scan`, `selftest`) also checks that the sandbox is active before it starts.
+
 ## [0.1.2] – 2026-12-08
 
 ### Fixed
