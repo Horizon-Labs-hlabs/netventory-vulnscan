@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.1.3] – 2026-12-09
+
 ### Security
 - Host names met during a scan (for example in a redirect from a target) were resolved through Nuclei's default
   public resolvers 1.1.1.1, 1.0.0.1, 8.8.8.8 and 8.8.4.4, past `NV_SCAN_ALLOW` and outside the local network. A
@@ -64,7 +66,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Hardened multi-arch image (`linux/amd64`, `linux/arm64`): distroless, non-root, read-only, no capabilities, SBOM,
   provenance and cosign signature.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/releases/tag/v0.1.0
