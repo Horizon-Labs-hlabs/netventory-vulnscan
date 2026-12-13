@@ -10,5 +10,9 @@
     { "matchManagers": ["gomod"], "groupName": "go dependencies", "matchUpdateTypes": ["minor", "patch"] },
     { "matchManagers": ["gomod"], "matchPackageNames": ["github.com/projectdiscovery/**"], "groupName": "nuclei", "description": "Nuclei pins its ProjectDiscovery libraries (gologger, tlsx, fastdialer, …); update them only together with Nuclei", "minimumReleaseAge": "3 days", "labels": ["nuclei"] },
     { "matchManagers": ["github-actions"], "groupName": "github actions" }
+  ],
+  "customManagers": [
+    { "customType": "regex", "description": "govulncheck, run with go run", "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"], "matchStrings": ["(?<depName>golang\\.org/x/vuln)/cmd/govulncheck@(?<currentValue>v[\\d.]+)"], "datasourceTemplate": "go" },
+    { "customType": "regex", "description": "golangci-lint, version input of the action", "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"], "matchStrings": ["golangci-lint-action@[^\\n]+\\n\\s+with: \\{ version: (?<currentValue>v[\\d.]+)"], "depNameTemplate": "golangci/golangci-lint", "datasourceTemplate": "github-releases" }
   ]
 }
