@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.1.4] – 2026-12-13
+
 ### Security
 - Built with Go 1.27.5, which fixes six denial-of-service and connection-pooling vulnerabilities in the standard
   library (GO-2026-7037, -7038, -7039, -7049, -7051, -7052).
@@ -72,7 +74,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Hardened multi-arch image (`linux/amd64`, `linux/arm64`): distroless, non-root, read-only, no capabilities, SBOM,
   provenance and cosign signature.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.0...v0.1.1
