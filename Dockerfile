@@ -12,7 +12,7 @@
 # Runtime: distroless static (no shell, no package manager), non-root,
 # templates read-only. Base images are pinned by digest (Renovate).
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS go
 ARG TEMPLATES_VERSION=10.5.4
 ARG TEMPLATES_SHA256=403b5f3f23386ff59f044f374206125f75d8f777af844c53af12e498a8dc88e2
 ADD --checksum=sha256:${TEMPLATES_SHA256} https://github.com/projectdiscovery/nuclei-templates/archive/refs/tags/v${TEMPLATES_VERSION}.tar.gz /tmp/templates.tar.gz
