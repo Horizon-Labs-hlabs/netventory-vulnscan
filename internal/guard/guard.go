@@ -79,13 +79,40 @@ func (a *Allow) Contains(ip netip.Addr) bool {
 	return false
 }
 
-// String lists the networks.
-func (a *Allow) String() string {
+// List returns the networks in CIDR notation.
+func (a *Allow) List() []string {
 	s := make([]string, len(a.prefixes))
 	for i, p := range a.prefixes {
 		s[i] = p.String()
 	}
-	return strings.Join(s, ",")
+	return s
+}
+
+// String lists the networks.
+func (a *Allow) String() string { return strings.Join(a.List(), ",") }
+
+// Restrict returns a boundary of exactly those of the given addresses that
+// lie inside a. It can only narrow the boundary, never widen it.
+func (a *Allow) Restrict(addrs []netip.Addr) *Allow {
+	out := &Allow{}
+	for _, ip := range addrs {
+		ip = ip.Unmap()
+		p := netip.PrefixFrom(ip, ip.BitLen())
+		if ip.IsValid() && a.Contains(ip) && !slices.Contains(out.prefixes, p) {
+			out.prefixes = append(out.prefixes, p)
+		}
+	}
+	return out
+}
+
+// Overlaps reports whether any address of p lies inside the boundary.
+func (a *Allow) Overlaps(p netip.Prefix) bool {
+	return slices.ContainsFunc(a.prefixes, p.Overlaps)
+}
+
+// Covers reports whether p lies completely inside one network of the boundary.
+func (a *Allow) Covers(p netip.Prefix) bool {
+	return slices.ContainsFunc(a.prefixes, func(x netip.Prefix) bool { return x.Bits() <= p.Bits() && x.Contains(p.Addr()) })
 }
 
 // DenyList returns the complement of the boundary as CIDRs: every IPv4 and

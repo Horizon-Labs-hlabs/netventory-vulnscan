@@ -16,12 +16,21 @@ const Version = 1
 // BasePath is appended to NV_URL.
 const BasePath = "/api/agent/v1"
 
-// KindVulnscan is the only source kind this agent executes.
-const KindVulnscan = "agent_vulnscan"
+// Source kinds this agent executes: CVE checks of inventory assets and scans
+// of the attack surface an administrator marked.
+const (
+	KindVulnscan = "agent_vulnscan"
+	KindASM      = "agent_asm"
+)
 
 // CapabilityVulnscan is announced on register; netventory only sends
 // agent_vulnscan sources to agents with this capability.
 const CapabilityVulnscan = "vulnscan"
+
+// FeatureASM announces support for agent_asm sources. It is a feature and not
+// a capability because older netventory versions refuse capabilities they do
+// not know, but ignore unknown fields.
+const FeatureASM = "asm"
 
 // TestResult is the outcome of a test job.
 type TestResult struct {
@@ -40,6 +49,10 @@ type RegisterRequest struct {
 	IPs          []string `json:"ips"`
 	Protocol     int      `json:"protocol"`
 	Capabilities []string `json:"capabilities"`
+	Features     []string `json:"features,omitempty"`
+	// ScanAllow is NV_SCAN_ALLOW, so netventory can show which targets lie
+	// outside. It is information only: the boundary is enforced here.
+	ScanAllow []string `json:"scan_allow,omitempty"`
 }
 
 // RegisterResponse is the answer to /register.
@@ -58,6 +71,7 @@ const (
 // JobParams narrows a run job, e.g. to assets that were just discovered.
 type JobParams struct {
 	AssetIDs []string `json:"asset_ids,omitempty"`
+	ASMKeys  []string `json:"asm_keys,omitempty"` // agent_asm
 }
 
 type Job struct {
@@ -92,6 +106,28 @@ type Source struct {
 	InventoryInterval int               `json:"inventory_interval"`
 	Options           map[string]string `json:"options"`
 	ScanTargets       []ScanTarget      `json:"scan_targets"`
+
+	// agent_asm: what to scan, addresses never to touch, and what netventory
+	// already knows about the hosts.
+	ASMTargets []ASMTarget         `json:"asm_targets,omitempty"`
+	ASMExclude []string            `json:"asm_exclude,omitempty"`
+	ASMKnown   map[string]ASMKnown `json:"asm_known,omitempty"`
+}
+
+// ASMTarget is an address, a name or a subnet to scan address by address.
+type ASMTarget struct {
+	Key     string `json:"key"`  // ip:<address>, dns:<name>, net:<cidr>
+	Kind    string `json:"kind"` // ip, dns, net
+	Address string `json:"address,omitempty"`
+	Name    string `json:"name,omitempty"`
+	CIDR    string `json:"cidr,omitempty"`
+}
+
+// ASMKnown is the state of a host after its last scan, kept by netventory.
+type ASMKnown struct {
+	Ports   []int      `json:"ports,omitempty"`    // open at the last scan
+	Extra   []int      `json:"extra,omitempty"`    // reported open by a network scan
+	VulnsAt *time.Time `json:"vulns_at,omitempty"` // last complete vulnerability scan
 }
 
 // ConfigResponse is GET /config.
@@ -138,6 +174,70 @@ func (r ResultUpload) MarshalJSON() ([]byte, error) {
 		a.Vulns = []Vuln{}
 	}
 	return json.Marshal(a)
+}
+
+// ResultASM is the result type of an attack surface scan.
+const ResultASM = "asm"
+
+// ASMFact is one observation about a service.
+type ASMFact struct {
+	Kind  string `json:"kind"` // software, header, cookie, banner, tls, cert
+	Name  string `json:"name"`
+	Value string `json:"value,omitempty"`
+}
+
+// ASMService is one open port.
+type ASMService struct {
+	Port       int       `json:"port"`
+	Name       string    `json:"name,omitempty"`
+	TLS        bool      `json:"tls,omitempty"`
+	Title      string    `json:"title,omitempty"`
+	HTTPStatus int       `json:"http_status,omitempty"`
+	Redirect   string    `json:"redirect,omitempty"`
+	Facts      []ASMFact `json:"facts,omitempty"`
+}
+
+// States of a scanned host.
+const (
+	StateOK          = "ok"          // at least one open port
+	StateUnreachable = "unreachable" // no open port
+	StateOutside     = "outside"     // outside NV_SCAN_ALLOW, not contacted
+	StateExcluded    = "excluded"    // on the exclusion list, not contacted
+	StateUnresolved  = "unresolved"  // the name does not resolve here
+	StatePartial     = "partial"     // subnets: only partly inside NV_SCAN_ALLOW
+)
+
+// ASMHost is the result for one address or name.
+type ASMHost struct {
+	Key      string       `json:"key"`
+	State    string       `json:"state"`
+	Detail   string       `json:"detail,omitempty"`
+	Resolved []string     `json:"resolved,omitempty"`
+	Services []ASMService `json:"services,omitempty"`
+	// VulnPorts were checked for vulnerabilities; VulnComplete: all open ones.
+	VulnPorts    []int `json:"vuln_ports,omitempty"`
+	VulnComplete bool  `json:"vuln_complete,omitempty"`
+}
+
+// ASMNet reports how far a subnet lies inside the boundary. Complete is set
+// once all its addresses were scanned in this run.
+type ASMNet struct {
+	CIDR     string `json:"cidr"`
+	State    string `json:"state"` // ok, partial, outside
+	Complete bool   `json:"complete"`
+}
+
+// ASMUpload is one block of an attack surface scan (POST
+// /results/{connector_id}); the last one of a run has Final set.
+type ASMUpload struct {
+	Type       string    `json:"type"`
+	StartedAt  time.Time `json:"started_at"`
+	FinishedAt time.Time `json:"finished_at"`
+	Final      bool      `json:"final"`
+	Hosts      []ASMHost `json:"hosts"`
+	Nets       []ASMNet  `json:"nets,omitempty"`
+	Vulns      []Vuln    `json:"vulns"`
+	Error      string    `json:"error"`
 }
 
 // JobResult is POST /jobs/{id}/result.

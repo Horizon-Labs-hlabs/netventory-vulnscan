@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Horizon-Labs-hlabs/netventory-vulnscan/internal/asm"
 	"github.com/Horizon-Labs-hlabs/netventory-vulnscan/internal/config"
 	"github.com/Horizon-Labs-hlabs/netventory-vulnscan/internal/protocol"
 	"github.com/Horizon-Labs-hlabs/netventory-vulnscan/internal/scan"
@@ -21,6 +22,7 @@ type fakeAPI struct {
 	cfg     protocol.ConfigResponse
 	jobs    []protocol.Job
 	uploads []protocol.ResultUpload
+	asm     []protocol.ASMUpload
 	results map[string]protocol.JobResult
 }
 
@@ -50,6 +52,13 @@ func (f *fakeAPI) PostResults(_ context.Context, _ string, r protocol.ResultUplo
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.uploads = append(f.uploads, r)
+	return nil
+}
+
+func (f *fakeAPI) PostASM(_ context.Context, _ string, u protocol.ASMUpload) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asm = append(f.asm, u)
 	return nil
 }
 
@@ -272,4 +281,108 @@ func TestDisableStopsSchedule(t *testing.T) {
 	src.Enabled = true
 	r.apply(ctx, cfg("v3", src))
 	wait(t, func() bool { return eng.runCount() == 2 })
+}
+
+type fakeSurface struct {
+	mu   sync.Mutex
+	reqs []asm.Request
+	fail error
+}
+
+func (f *fakeSurface) Test(context.Context, asm.Options) (int, error) { return 42, nil }
+
+func (f *fakeSurface) Run(_ context.Context, req asm.Request, emit func(asm.Block) error) (asm.Stats, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reqs = append(f.reqs, req)
+	if err := emit(asm.Block{Hosts: []protocol.ASMHost{{Key: "ip:10.0.0.1", State: "ok"}}}); err != nil {
+		return asm.Stats{}, err
+	}
+	if f.fail != nil {
+		return asm.Stats{}, f.fail
+	}
+	return asm.Stats{Hosts: 1}, emit(asm.Block{Final: true})
+}
+
+func surfaceSource() protocol.Source {
+	return protocol.Source{ID: "s2", Name: "surface", Kind: protocol.KindASM, Enabled: true, InventoryInterval: 86400, Options: map[string]string{"ports": "22"},
+		ASMTargets: []protocol.ASMTarget{{Key: "ip:10.0.0.1", Kind: "ip", Address: "10.0.0.1"}}, ASMExclude: []string{"10.0.0.9/32"}}
+}
+
+func TestSurfaceScanJob(t *testing.T) {
+	for _, fail := range []error{nil, errors.New("boom")} {
+		api := &fakeAPI{cfg: protocol.ConfigResponse{ConfigVersion: "v1", Sources: []protocol.Source{testSource(), surfaceSource()}}}
+		api.jobs = []protocol.Job{{ID: "j1", ConnectorID: "s2", Type: protocol.JobRun, Params: &protocol.JobParams{ASMKeys: []string{"ip:10.0.0.1"}}}, {ID: "j2", ConnectorID: "s2", Type: protocol.JobTest}}
+		eng, surface := &fakeEngine{}, &fakeSurface{fail: fail}
+		ctx, cancel := context.WithCancel(t.Context())
+		go func() { _ = newRunner(api, eng, Options{Surface: surface}).Run(ctx) }()
+		wait(t, func() bool { api.mu.Lock(); defer api.mu.Unlock(); return len(api.asm) == 2 && len(api.results) == 2 })
+		cancel()
+		api.mu.Lock()
+		first, last := api.asm[0], api.asm[1]
+		if first.Type != "asm" || first.Final || len(first.Hosts) != 1 || first.Vulns == nil || !last.Final || (last.Error != "") != (fail != nil) {
+			t.Errorf("uploads %+v", api.asm)
+		}
+		if !api.results["j2"].OK || len(api.uploads) != 0 || eng.runCount() != 0 {
+			t.Errorf("results %+v, %d other uploads", api.results, len(api.uploads))
+		}
+		api.mu.Unlock()
+		surface.mu.Lock()
+		if r := surface.reqs[0]; !r.Full || !slices.Equal(r.Only, []string{"ip:10.0.0.1"}) || !slices.Equal(r.Exclude, []string{"10.0.0.9/32"}) || !slices.Equal(r.Options.Ports, []int{22}) {
+			t.Errorf("request %+v", r)
+		}
+		surface.mu.Unlock()
+	}
+}
+
+func TestSurfaceScheduledScan(t *testing.T) {
+	api, surface := &fakeAPI{}, &fakeSurface{}
+	ctx, cancel := context.WithCancel(t.Context())
+	r := newRunner(api, &fakeEngine{}, Options{Surface: surface, MaxStartDelay: 20 * time.Millisecond})
+	r.runCtx = ctx
+	t.Cleanup(func() { cancel(); r.wg.Wait() })
+	r.apply(ctx, cfg("v1", surfaceSource()))
+	wait(t, func() bool { api.mu.Lock(); defer api.mu.Unlock(); return len(api.asm) == 2 })
+	surface.mu.Lock()
+	defer surface.mu.Unlock()
+	if q := surface.reqs[0]; q.Full || q.Only != nil {
+		t.Errorf("scheduled scan must not force the vulnerability scan: %+v", q)
+	}
+	// A broken configuration is reported as an attack surface result.
+	src := surfaceSource()
+	src.ID, src.Options = "s3", map[string]string{"ports": "none"}
+	r.apply(ctx, cfg("v2", src))
+	wait(t, func() bool { api.mu.Lock(); defer api.mu.Unlock(); return len(api.asm) == 3 })
+	if u := api.asm[2]; !u.Final || u.Error == "" {
+		t.Errorf("upload %+v", u)
+	}
+}
+
+// A requested full scan replaces the pending scheduled one; a partial scan
+// does not.
+func TestRequestedFullScanCountsAsScheduled(t *testing.T) {
+	for _, tc := range []struct {
+		params    *protocol.JobParams
+		scheduled bool // a scheduled scan follows the requested one
+	}{{nil, false}, {&protocol.JobParams{ASMKeys: []string{"ip:10.0.0.1"}}, true}} {
+		api, surface := &fakeAPI{}, &fakeSurface{}
+		ctx, cancel := context.WithCancel(t.Context())
+		// The first scheduled scan starts after one second at the latest.
+		r := newRunner(api, &fakeEngine{}, Options{Surface: surface, MaxStartDelay: time.Second})
+		r.runCtx = ctx
+		r.apply(ctx, cfg("v1", surfaceSource()))
+		r.startJob(ctx, protocol.Job{ID: "j1", ConnectorID: "s2", Type: protocol.JobRun, Params: tc.params})
+		time.Sleep(1500 * time.Millisecond)
+		cancel()
+		r.wg.Wait()
+		// Full marks the requested scan. The start delay is random, so the
+		// scheduled scan may rarely come first; that is not the case here.
+		asked := slices.IndexFunc(surface.reqs, func(q asm.Request) bool { return q.Full })
+		if asked < 0 {
+			t.Fatalf("params %+v: the requested scan did not run", tc.params)
+		}
+		if asked == 0 && (len(surface.reqs) > 1) != tc.scheduled {
+			t.Errorf("params %+v: %d scans, scheduled scan expected: %v", tc.params, len(surface.reqs), tc.scheduled)
+		}
+	}
 }

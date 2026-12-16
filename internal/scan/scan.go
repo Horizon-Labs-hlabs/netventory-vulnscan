@@ -190,17 +190,19 @@ func (s *Scanner) engineOptions(so SourceOptions, deny []string) []nuclei.Nuclei
 	}
 }
 
-// newEngine creates an engine, loads the templates and verifies them.
-func (s *Scanner) newEngine(ctx context.Context, so SourceOptions) (*nuclei.NucleiEngine, error) {
-	e, err := nuclei.NewNucleiEngineCtx(ctx, s.engineOptions(so, s.opt.Allow.DenyList())...)
+// newEngine creates an engine with the given boundary, loads the templates and
+// verifies them.
+func (s *Scanner) newEngine(ctx context.Context, so SourceOptions, allow *guard.Allow) (*nuclei.NucleiEngine, error) {
+	e, err := nuclei.NewNucleiEngineCtx(ctx, s.engineOptions(so, allow.DenyList())...)
 	if err != nil {
 		return nil, fmt.Errorf("scan engine: %w", err)
 	}
+	ignoreBoundaryErrors(e)
 	if err := e.LoadAllTemplates(); err != nil {
 		e.Close()
 		return nil, fmt.Errorf("loading templates: %w", err)
 	}
-	if err := Verify(e, s.opt.Allow); err != nil {
+	if err := Verify(e, allow); err != nil {
 		e.Close()
 		return nil, fmt.Errorf("self-test failed, refusing to scan: %w", err)
 	}
@@ -271,7 +273,7 @@ func checkTemplate(t *templates.Template) error {
 func (s *Scanner) Test(ctx context.Context, so SourceOptions) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e, err := s.newEngine(ctx, so)
+	e, err := s.newEngine(ctx, so, s.opt.Allow)
 	if err != nil {
 		return 0, err
 	}
@@ -394,7 +396,7 @@ func (s *Scanner) Run(ctx context.Context, so SourceOptions, targets []protocol.
 	if len(inputs) == 0 {
 		return res, nil
 	}
-	e, err := s.newEngine(ctx, so)
+	e, err := s.newEngine(ctx, so, s.opt.Allow)
 	if err != nil {
 		return res, err
 	}
@@ -513,6 +515,11 @@ func toVulns(ev *output.ResultEvent, asset string, ip netip.Addr, port string) [
 	if port != "" {
 		target = net.JoinHostPort(target, port)
 	}
+	return eventVulns(ev, asset, target)
+}
+
+// eventVulns turns one match into findings, one per CVE of the template.
+func eventVulns(ev *output.ResultEvent, asset, target string) []protocol.Vuln {
 	base := protocol.Vuln{
 		ExternalID: asset,
 		Severity:   ev.Info.SeverityHolder.Severity.String(),
