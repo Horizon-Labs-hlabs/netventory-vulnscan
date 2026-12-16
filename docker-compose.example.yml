@@ -19,7 +19,8 @@ services:
       NV_URL: ${NV_URL:?set NV_URL}
       NV_TOKEN: ${NV_TOKEN:?set NV_TOKEN}
       # Local boundary the server cannot change: targets outside these
-      # networks are refused, also after DNS and on redirects.
+      # networks are refused, also after DNS and on redirects. For attack
+      # surface scans add your public addresses.
       NV_SCAN_ALLOW: ${NV_SCAN_ALLOW:?set NV_SCAN_ALLOW}
       # NV_SCAN_MAX_RATE: "50"         # hard cap, requests per second (max 500)
       # NV_SCAN_WINDOW: "22:00-06:00"  # scans only run inside this window (TZ below)

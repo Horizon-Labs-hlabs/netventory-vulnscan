@@ -5,6 +5,9 @@ It actively checks devices that have no Wazuh agent (switches, firewalls, NAS, p
 known CVEs and reports the findings to Netventory, where they appear next to the CVEs Wazuh reports. A CVE
 reported by both is marked as confirmed.
 
+It also scans the **attack surface** you mark in Netventory: open ports, software and versions, headers, certificates
+and vulnerabilities of your addresses, names and subnets.
+
 The engine is [Nuclei](https://github.com/projectdiscovery/nuclei) (v3, embedded as a Go library) in a
 locked-down build: only **signed CVE templates** for HTTP, TCP and TLS, baked into the image at build time.
 Like `netventory-agent` it only makes outgoing connections and is configured centrally in Netventory.
@@ -34,6 +37,9 @@ docker run -d --name netventory-vulnscan --restart unless-stopped \
    Netventory schedules a full scan of the assets in scope (at most once a day, weekly by default) and, unless you turn
    it off, a partial scan as soon as a new asset or a new IP address appears in the scope.
 
+   For the attack surface, add a source of type **Attack surface (agent)** and mark the targets under *Attack Surface
+   Management*. To see what an attacker sees, run a scanner on a server outside your network.
+
 ## Configuration (environment)
 
 | Variable | Meaning |
@@ -59,6 +65,15 @@ docker run -d --name netventory-vulnscan --restart unless-stopped \
   rate (up to `NV_SCAN_MAX_RATE`). Netventory accepts tags and IDs in lower case only, e.g. `cve-2024-3400` or `apache`.
 - New templates only arrive with a new, signed image (patch release).
 
+### Attack surface scans
+
+- Targets are the addresses, names and subnets an admin marked in Netventory. The scanner never discovers others.
+- About 150 common TCP ports, or a list of up to 1024. Ports are opened with a normal TCP connection.
+- For each open port: greeting banner, TLS versions and certificate, two HTTP requests (to tell values that change every
+  time from fixed ones) and software detection from the answers. Cookie values are not collected.
+- A name is resolved locally, then scanned with its own SNI and `Host` header. Redirects are recorded, not followed.
+- The templates above run against all open ports once a week (adjustable) and against new ports right away.
+
 The scan is not passive: templates send real requests that probe for the vulnerability. Agree on the networks, the time
 window and the rate with whoever runs the devices and the IDS before the first scan.
 
@@ -69,6 +84,9 @@ docker run --rm --read-only --tmpfs /tmp:size=64m,noexec,nosuid,nodev --cap-drop
   -e NV_SCAN_ALLOW=192.168.10.0/24 ghcr.io/horizon-labs-hlabs/netventory-vulnscan:latest \
   scan 192.168.10.20
 ```
+
+With `scan --asm`, the arguments can be addresses, names or subnets. It runs an attack surface scan and prints one JSON
+line per host and finding. `NV_SCAN_PORTS`, `NV_SCAN_SEVERITY` and `NV_SCAN_TEMPLATES` set its options.
 
 ## Implausible results
 
@@ -81,9 +99,8 @@ targets with the most findings (`top_targets`). `scan` prints them too.
 
 ## Known limit
 
-If a device redirects to an address outside `NV_SCAN_ALLOW`, the scanner blocks the connection. Nuclei counts that as
-a host error and stops further checks of that host, so its scan stays partial; the log names the reason
-(`denied address found for host`).
+If a device redirects to an address outside `NV_SCAN_ALLOW`, the scanner blocks the connection. A vulnerability that
+only shows after that redirect is not found.
 
 ---
 
@@ -94,7 +111,7 @@ compromised. The design keeps it from being turned into a tool against anything 
 
 | Threat | Control |
 |---|---|
-| Compromised Netventory or stolen token points the scanner at other networks | `NV_SCAN_ALLOW` is local and mandatory. It is enforced by Nuclei's dialer on every connection after DNS resolution and on redirects, not only on the target list. |
+| Compromised Netventory or stolen token points the scanner at other networks | `NV_SCAN_ALLOW` is local and mandatory. It is enforced by Nuclei's dialer on every connection after DNS resolution and on redirects, not only on the target list. Attack surface scans use their own dialer, which checks the address again when the socket connects. |
 | Server pushes its own templates or code | Impossible: there is no template download. Templates are baked into the image, signed, read-only; the server can only choose among them by tag, CVE id and severity. |
 | Template executes code, reads files or exfiltrates data | Code, JavaScript, headless, file, workflow and flow templates are excluded at build time **and** by the engine options; only signed templates load; Interactsh (out-of-band callbacks) is off; local file access and environment variables are disabled. |
 | Templates tampered with in the image | The number of templates the engine loads is baked into the binary at build time. Nuclei skips templates with a broken signature, so any difference stops the scanner at start. |
@@ -126,7 +143,7 @@ docker build -t netventory-vulnscan:dev .   # selects templates, runs tests and 
 docker run --rm --network none --read-only --tmpfs /tmp:size=64m netventory-vulnscan:dev selftest
 ```
 
-Commands: `run` (default), `selftest`, `scan <ip>…`, `healthcheck`, `version`.
+Commands: `run` (default), `selftest`, `scan <ip>…`, `scan --asm <ip|name|cidr>…`, `healthcheck`, `version`.
 
 Template updates: the `templates` workflow opens a pull request with the newest nuclei-templates release
 and its tarball checksum every week. Pull requests opened by that workflow do not start CI on their own:

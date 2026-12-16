@@ -177,6 +177,13 @@ func (c *Client) PostResults(ctx context.Context, connectorID string, r protocol
 	})
 }
 
+// PostASM uploads one block of an attack surface scan, retrying transient errors.
+func (c *Client) PostASM(ctx context.Context, connectorID string, u protocol.ASMUpload) error {
+	return c.retry(ctx, func() error {
+		return c.do(ctx, http.MethodPost, "/results/"+url.PathEscape(connectorID), u, nil)
+	})
+}
+
 // PostJobResult reports the outcome of a job, retrying transient errors.
 func (c *Client) PostJobResult(ctx context.Context, jobID string, r protocol.JobResult) error {
 	return c.retry(ctx, func() error {

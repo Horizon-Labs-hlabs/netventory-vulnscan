@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **Attack surface scans** (source kind `agent_asm`, needs a Netventory release with Attack Surface Management). The
+  scanner checks the addresses, names and subnets an admin marked in Netventory: open TCP ports, services, software and
+  versions, HTTP headers, cookie names, banners, TLS versions, certificates and, with the built-in templates,
+  vulnerabilities. Names are scanned with their own SNI and `Host` header. Results are uploaded in blocks, so a long
+  scan shows results early.
+- `NV_SCAN_ALLOW`, the rate limit, the scan window, local name resolution and the sandbox apply to these scans as well.
+  Every address is checked again right before the connection is made, and redirects are recorded but not followed.
+- `scan --asm <ip|name|cidr>…` runs such a scan without Netventory and prints JSON lines.
+- The scanner tells Netventory its version's features and the contents of `NV_SCAN_ALLOW`, so the UI can show which
+  targets lie outside. Older Netventory versions ignore both.
+
+### Changed
+- A requested full scan counts as the scheduled one. Before, the scheduled scan could follow directly after it.
+
+### Fixed
+- A redirect to an address outside `NV_SCAN_ALLOW` no longer ends the checks of that host. The connection is refused as
+  before, but Nuclei counted the refusal as a permanent error of the host and skipped its remaining templates.
+
 ## [0.1.4] – 2026-12-13
 
 ### Security

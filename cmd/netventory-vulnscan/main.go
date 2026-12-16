@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"runtime"
@@ -18,6 +19,7 @@ import (
 	"time"
 	_ "time/tzdata" // NV_SCAN_WINDOW honours TZ in a distroless image
 
+	"github.com/Horizon-Labs-hlabs/netventory-vulnscan/internal/asm"
 	"github.com/Horizon-Labs-hlabs/netventory-vulnscan/internal/client"
 	"github.com/Horizon-Labs-hlabs/netventory-vulnscan/internal/config"
 	"github.com/Horizon-Labs-hlabs/netventory-vulnscan/internal/guard"
@@ -84,7 +86,7 @@ func main() {
 }
 
 func usage(f *os.File) {
-	_, _ = fmt.Fprintln(f, `usage: netventory-vulnscan [run|healthcheck|selftest|scan <ip>...|version]
+	_, _ = fmt.Fprintln(f, `usage: netventory-vulnscan [run|healthcheck|selftest|scan <ip>...|scan --asm <ip|name|cidr>...|version]
 
 Environment:
   NV_URL            netventory base URL, e.g. https://netventory.example.com (required for run)
@@ -165,6 +167,9 @@ func scanOnce(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	if args[0] == "--asm" {
+		return surfaceOnce(s, allow, args[1:])
+	}
 	var targets []protocol.ScanTarget
 	for _, a := range args {
 		host, port := a, ""
@@ -201,6 +206,60 @@ func scanOnce(args []string) int {
 		}
 		fmt.Fprintf(os.Stderr, "%d templates, %d findings\n", res.Templates, len(res.Vulns))
 	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// surfaceOnce scans the attack surface of the given addresses, names and
+// subnets and prints one JSON line per host and finding.
+func surfaceOnce(engine *scan.Scanner, allow *guard.Allow, args []string) int {
+	targets := []protocol.ASMTarget{}
+	for _, a := range args {
+		t := protocol.ASMTarget{Key: "dns:" + a, Kind: "dns", Name: a}
+		if ip, err := netip.ParseAddr(a); err == nil {
+			t = protocol.ASMTarget{Key: "ip:" + ip.String(), Kind: "ip", Address: a}
+		} else if p, err := netip.ParsePrefix(a); err == nil {
+			t = protocol.ASMTarget{Key: "net:" + p.Masked().String(), Kind: "net", CIDR: a}
+		}
+		targets = append(targets, t)
+	}
+	if len(targets) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: netventory-vulnscan scan --asm <ip|name|cidr>...")
+		return 2
+	}
+	o, err := asm.ParseOptions(map[string]string{"severity": os.Getenv("NV_SCAN_SEVERITY"), "templates": os.Getenv("NV_SCAN_TEMPLATES"), "ports": os.Getenv("NV_SCAN_PORTS")}, config.DefaultMaxRate)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	s, err := asm.New(allow, engine, version, slog.Default())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	enc := json.NewEncoder(os.Stdout)
+	st, err := s.Run(ctx, asm.Request{Options: o, Targets: targets, Full: true}, func(b asm.Block) error {
+		for _, h := range b.Hosts {
+			if h.State != protocol.StateUnreachable {
+				_ = enc.Encode(h)
+			}
+		}
+		for _, v := range b.Vulns {
+			_ = enc.Encode(v)
+		}
+		for _, n := range b.Nets {
+			if n.State != protocol.StateOK {
+				fmt.Fprintf(os.Stderr, "%s: %s NV_SCAN_ALLOW\n", n.CIDR, map[string]string{protocol.StateOutside: "outside", protocol.StatePartial: "only partly inside"}[n.State])
+			}
+		}
+		return nil
+	})
+	fmt.Fprintf(os.Stderr, "%d hosts, %d reachable, %d services, %d findings, %d outside NV_SCAN_ALLOW\n", st.Hosts, st.Reachable, st.Services, st.Vulns, st.Outside)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -251,10 +310,16 @@ func run() int {
 	reg := protocol.RegisterRequest{
 		Name: cfg.Name, Hostname: hostname, Version: version, Arch: runtime.GOARCH, OS: runtime.GOOS,
 		IPs: localIPs(), Protocol: protocol.Version, Capabilities: []string{protocol.CapabilityVulnscan},
+		Features: []string{protocol.FeatureASM}, ScanAllow: cfg.Allow.List(),
+	}
+	surface, err := asm.New(cfg.Allow, s, version, log)
+	if err != nil {
+		log.Error("cannot create the attack surface scanner", "err", err)
+		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	r := runner.New(api, s, log, reg, runner.Options{HealthFile: cfg.HealthFile, MaxRate: cfg.MaxRate, Window: cfg.Window})
+	r := runner.New(api, s, log, reg, runner.Options{HealthFile: cfg.HealthFile, MaxRate: cfg.MaxRate, Window: cfg.Window, Surface: surface})
 	if err := r.Run(ctx); err != nil {
 		log.Error("scanner stopped with error", "err", err)
 		return 1

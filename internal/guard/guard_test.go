@@ -79,3 +79,27 @@ func TestDenyListIsComplement(t *testing.T) {
 		t.Fatalf("deny list unexpectedly long: %d", len(deny))
 	}
 }
+
+func TestRestrictOnlyNarrows(t *testing.T) {
+	a, _ := Parse("10.0.0.0/24,2001:db8::/64")
+	r := a.Restrict([]netip.Addr{netip.MustParseAddr("10.0.0.5"), netip.MustParseAddr("::ffff:10.0.0.5"), netip.MustParseAddr("10.0.1.5"), netip.MustParseAddr("2001:db8::5"), {}})
+	if r.String() != "10.0.0.5/32,2001:db8::5/128" {
+		t.Fatalf("restricted to %s", r)
+	}
+	if r.Contains(netip.MustParseAddr("10.0.0.6")) || !r.Contains(netip.MustParseAddr("10.0.0.5")) {
+		t.Fatal("wrong boundary")
+	}
+	if e := a.Restrict(nil); len(e.List()) != 0 || e.Contains(netip.MustParseAddr("10.0.0.5")) || len(e.DenyList()) < 2 {
+		t.Fatalf("empty boundary must deny everything: %v", e.DenyList())
+	}
+}
+
+func TestCovers(t *testing.T) {
+	a, _ := Parse("10.0.0.0/24")
+	for p, want := range map[string][2]bool{"10.0.0.0/24": {true, true}, "10.0.0.128/25": {true, true}, "10.0.0.0/23": {false, true}, "10.0.1.0/24": {false, false}} {
+		x := netip.MustParsePrefix(p)
+		if got := [2]bool{a.Covers(x), a.Overlaps(x)}; got != want {
+			t.Errorf("%s: covers, overlaps = %v", p, got)
+		}
+	}
+}
