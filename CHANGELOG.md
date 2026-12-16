@@ -6,8 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.0] – 2026-12-16
+
 ### Added
-- **Attack surface scans** (source kind `agent_asm`, needs a Netventory release with Attack Surface Management). The
+- **Attack surface scans** (source kind `agent_asm`, needs Netventory 0.12.0 or later). The
   scanner checks the addresses, names and subnets an admin marked in Netventory: open TCP ports, services, software and
   versions, HTTP headers, cookie names, banners, TLS versions, certificates and, with the built-in templates,
   vulnerabilities. Names are scanned with their own SNI and `Host` header. Results are uploaded in blocks, so a long
@@ -93,7 +95,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Hardened multi-arch image (`linux/amd64`, `linux/arm64`): distroless, non-root, read-only, no capabilities, SBOM,
   provenance and cosign signature.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.4...v0.2.0
 [0.1.4]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/compare/v0.1.1...v0.1.2
