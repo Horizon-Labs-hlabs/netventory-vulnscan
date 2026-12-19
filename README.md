@@ -1,4 +1,23 @@
-# netventory-vulnscan
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo.svg" alt="Netventory" width="320">
+  </picture>
+</p>
+
+<h1 align="center">netventory-vulnscan</h1>
+
+<p align="center"><b>Checks devices without a security agent for known CVEs and watches your attack surface.</b></p>
+
+<p align="center">
+  <a href="https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/releases"><img alt="Latest version" src="https://img.shields.io/github/v/tag/Horizon-Labs-hlabs/netventory-vulnscan?sort=semver&label=version"></a>
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <a href="https://github.com/Horizon-Labs-hlabs/netventory-vulnscan/pkgs/container/netventory-vulnscan"><img alt="Container image on ghcr.io" src="https://img.shields.io/badge/image-ghcr.io-2496ED?logo=docker&logoColor=white"></a>
+  <img alt="Platforms: amd64 and arm64" src="https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-555">
+</p>
+
+<p align="center"><a href="https://hlabs.biz/netventory.html">Website</a> · <a href="https://github.com/Horizon-Labs-hlabs/netventory">Netventory</a> · <a href="https://github.com/Horizon-Labs-hlabs/netventory/blob/main/docs/agents.md">Agent documentation</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
 Hardened vulnerability scanner agent for [Netventory](https://github.com/Horizon-Labs-hlabs/netventory).
 It actively checks devices that have no Wazuh agent (switches, firewalls, NAS, printers, appliances) for
@@ -151,4 +170,6 @@ close and reopen the pull request (or push to it) before merging, then tag a pat
 
 ## License
 
-[AGPL-3.0](LICENSE). Nuclei and nuclei-templates are MIT-licensed by ProjectDiscovery, see [NOTICE](NOTICE). Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md); security issues please report privately, see [SECURITY.md](SECURITY.md).
+[AGPL-3.0](LICENSE). Nuclei and nuclei-templates are MIT-licensed by ProjectDiscovery, see [NOTICE](NOTICE). Made by
+[Horizon Labs](https://hlabs.biz). Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Please report
+security issues privately, see [SECURITY.md](SECURITY.md).
