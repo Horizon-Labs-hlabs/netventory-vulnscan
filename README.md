@@ -19,7 +19,8 @@
 
 <p align="center"><a href="https://hlabs.biz/netventory.html">Website</a> · <a href="https://github.com/Horizon-Labs-hlabs/netventory">Netventory</a> · <a href="https://github.com/Horizon-Labs-hlabs/netventory/blob/main/docs/agents.md">Agent documentation</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
-Hardened vulnerability scanner agent for [Netventory](https://github.com/Horizon-Labs-hlabs/netventory).
+Hardened vulnerability scanner agent for [Netventory](https://github.com/Horizon-Labs-hlabs/netventory), the self-hosted
+security observability tool.
 It actively checks devices that have no Wazuh agent (switches, firewalls, NAS, printers, appliances) for
 known CVEs and reports the findings to Netventory, where they appear next to the CVEs Wazuh reports. A CVE
 reported by both is marked as confirmed.
