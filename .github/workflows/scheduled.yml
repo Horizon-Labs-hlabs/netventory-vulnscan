@@ -19,10 +19,10 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: |
           go build -trimpath -o /tmp/nvs ./cmd/netventory-vulnscan
-          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -mode binary /tmp/nvs
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -mode binary /tmp/nvs
 
   rebuild:
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 4 * * 1'
