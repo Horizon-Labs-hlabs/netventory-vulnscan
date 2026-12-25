@@ -28,13 +28,13 @@ jobs:
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - name: govulncheck, source mode (gate)
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: govulncheck, binary mode (gate)
         run: |
           go build -trimpath -o /tmp/nvs ./cmd/netventory-vulnscan
-          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -mode binary /tmp/nvs
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -mode binary /tmp/nvs
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with: { version: v2.15.0 }
+        with: { version: v2.16.0 }
 
   image:
     runs-on: ubuntu-24.04

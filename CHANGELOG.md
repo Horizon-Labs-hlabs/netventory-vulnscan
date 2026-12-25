@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- Updated `wappalyzergo` 0.3.14 (newer technology fingerprints), `golang.org/x/sys` 0.51.0 and the CI tools.
+
+### Security
+- `github.com/gobwas/ws` 1.6.1 (GO-2026-7150). The scanner was not affected: the vulnerable package is not part of
+  the binary.
+
 ## [0.2.0] – 2026-12-16
 
 ### Added
