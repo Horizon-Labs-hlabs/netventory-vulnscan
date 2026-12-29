@@ -13,8 +13,8 @@
 # templates read-only. Base images are pinned by digest (Renovate).
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS go
-ARG TEMPLATES_VERSION=10.5.4
-ARG TEMPLATES_SHA256=403b5f3f23386ff59f044f374206125f75d8f777af844c53af12e498a8dc88e2
+ARG TEMPLATES_VERSION=10.5.5
+ARG TEMPLATES_SHA256=8c822cc932e5d61bc43ebd5802347c027ed47260067d55671d8c32e5e8c069fa
 ADD --checksum=sha256:${TEMPLATES_SHA256} https://github.com/projectdiscovery/nuclei-templates/archive/refs/tags/v${TEMPLATES_VERSION}.tar.gz /tmp/templates.tar.gz
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local HOME=/tmp
